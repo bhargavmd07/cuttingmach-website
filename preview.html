@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cutwell — Cutting-Room Machinery & Recommender</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    :root {
+      --radius: 0.875rem;
+      --background: oklch(1 0 0);
+      --foreground: oklch(0.16 0.004 285);
+      --surface: oklch(0.966 0.001 286);
+      --ink: oklch(0.16 0.004 285);
+      --ink-soft: oklch(0.52 0.006 286);
+      --onyx: oklch(0.16 0.004 285);
+      --onyx-foreground: oklch(0.985 0 0);
+      --primary: oklch(0.55 0.19 258);
+      --primary-foreground: oklch(0.99 0 0);
+      --secondary: oklch(0.966 0.001 286);
+      --muted-foreground: oklch(0.52 0.006 286);
+      --border: oklch(0.9 0.002 286);
+      --shadow-float: 0 24px 60px -24px oklch(0.16 0.004 285 / 0.22);
+      --gradient-onyx: linear-gradient(180deg, oklch(0.22 0.005 285), oklch(0.12 0.004 285));
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      background-color: var(--background);
+      color: var(--foreground);
+    }
+    .onyx-panel {
+      background-image: var(--gradient-onyx);
+      color: var(--onyx-foreground);
+    }
+    .headline-xl {
+      font-size: clamp(2.4rem, 6vw, 4.8rem);
+      line-height: 1.05;
+      font-weight: 700;
+    }
+    .headline-lg {
+      font-size: clamp(1.8rem, 3.8vw, 3rem);
+      line-height: 1.1;
+      font-weight: 650;
+    }
+    .eyebrow {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--primary);
+    }
+    .lede {
+      font-size: clamp(1rem, 1.4vw, 1.25rem);
+      line-height: 1.5;
+      color: var(--ink-soft);
+    }
+  </style>
+</head>
+<body class="bg-background text-foreground antialiased selection:bg-blue-600 selection:text-white">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo } = React;
+
+    const MACHINES = [
+      {
+        id: "straight-knife",
+        name: "Vertical Straight Knife Cutter",
+        category: "Straight knife",
+        makers: ["Eastman", "KM (Kaijieli)", "Suprena", "Bullmer (hand tools)", "Blue Streak II"],
+        priceMin: 350,
+        priceMax: 1800,
+        plyMax: 120,
+        compressedHeightMm: 200,
+        throughput: "Operator-paced, ~1 lay of 60-120 plies per shift",
+        operators: "1 skilled cutter per machine",
+        power: "550 W - 1.2 kW single phase",
+        footprint: "Portable, needs a spreading table of 6-20 m",
+        fabrics: ["woven-light", "woven-heavy", "denim", "knit-stretch"],
+        scales: ["boutique", "sme", "industrial"],
+        strengths: [
+          "Lowest cost per cutting station",
+          "Handles tall lays up to 8 in / 200 mm",
+          "Blade heights 4-13 in with wave, straight or serrated edges"
+        ],
+        limits: [
+          "Accuracy depends entirely on operator skill",
+          "Difficult on tight internal curves and small notches",
+          "No digital marker traceability"
+        ],
+        summary: "The workhorse of the cutting room. A reciprocating vertical blade on a base plate that the operator walks through the marker."
+      },
+      {
+        id: "round-knife",
+        name: "Round Knife (Rotary) Cutter",
+        category: "Round knife",
+        makers: ["Eastman Chickadee", "KM", "Suprena", "Rasor"],
+        priceMin: 200,
+        priceMax: 900,
+        plyMax: 20,
+        compressedHeightMm: 40,
+        throughput: "Fast on straight blocks and single-size cutting",
+        operators: "1 operator",
+        power: "180-400 W",
+        footprint: "Handheld",
+        fabrics: ["woven-light", "knit-stretch"],
+        scales: ["sample", "boutique", "sme"],
+        strengths: [
+          "Very fast on straight lines",
+          "Cheap consumables",
+          "Ideal for block cutting before band-knife work"
+        ],
+        limits: ["Low ply capacity", "Poor on curves", "Blade wanders on slippery knits"],
+        summary: "A circular blade for low lays, block cutting and slitting. Usually the second tool in a manual cutting room."
+      },
+      {
+        id: "band-knife",
+        name: "Band Knife Cutting Machine",
+        category: "Band knife",
+        makers: ["Eastman", "Hashima", "Rexel", "Bullmer"],
+        priceMin: 1500,
+        priceMax: 9000,
+        plyMax: 100,
+        compressedHeightMm: 250,
+        throughput: "High precision on blocks fed by hand",
+        operators: "1-2 operators",
+        power: "0.75-2.2 kW three phase",
+        footprint: "Fixed floor unit, 1.5 x 2 m",
+        fabrics: ["woven-light", "woven-heavy", "denim", "leather"],
+        scales: ["sme", "industrial"],
+        strengths: [
+          "Best manual accuracy for small parts, collars, cuffs, pockets",
+          "Continuous blade with grinder gives clean edges",
+          "Excellent for leather and thick lays"
+        ],
+        limits: ["Work must be brought to the machine", "Not suited to full markers", "Needs trained operator"],
+        summary: "A continuous vertical blade running through a fixed table. Blocks cut on a straight knife are trimmed to final shape here."
+      },
+      {
+        id: "end-cutter",
+        name: "End Cutter & Notcher Set",
+        category: "End cutter / notcher",
+        makers: ["Eastman", "KM", "Hashima"],
+        priceMin: 150,
+        priceMax: 1200,
+        plyMax: 100,
+        throughput: "Support equipment",
+        operators: "Shared",
+        power: "150-400 W",
+        footprint: "Rail-mounted / handheld",
+        fabrics: ["woven-light", "woven-heavy", "denim", "knit-stretch"],
+        scales: ["boutique", "sme", "industrial", "mega"],
+        strengths: [
+          "Square lay ends",
+          "Hot and cold notchers for match points",
+          "Drills for dart and pocket marks"
+        ],
+        limits: ["Not a primary cutter"],
+        summary: "Ancillary tools every cutting room needs: end cutters to square the lay, notchers and drills for marks."
+      },
+      {
+        id: "die-cutting",
+        name: "Clicker / Die Cutting Press",
+        category: "Die cutting",
+        makers: ["Atom", "Elitron", "USM", "Hashima"],
+        priceMin: 6000,
+        priceMax: 45000,
+        plyMax: 60,
+        throughput: "Very high on repeat parts, 200-800 strokes/hour",
+        operators: "1 operator",
+        power: "2-7 kW",
+        footprint: "2 x 1.5 m press bed",
+        fabrics: ["woven-heavy", "leather", "technical", "composite"],
+        scales: ["sme", "industrial", "mega"],
+        strengths: [
+          "Unbeatable repeatability on fixed styles",
+          "Perfect for interlinings, labels, straps, footwear parts"
+        ],
+        limits: ["Steel-rule die cost per shape", "No style flexibility", "Not for fashion with frequent changes"],
+        summary: "A hydraulic press pushes steel-rule dies through stacked material. Ideal where the same shape repeats for years."
+      },
+      {
+        id: "single-ply-cnc",
+        name: "Single-Ply Digital Cutting Table",
+        category: "Single-ply CNC",
+        makers: ["Zünd", "iECHO", "Gerber Atria", "Morgan Tecnica", "Summa"],
+        priceMin: 25000,
+        priceMax: 120000,
+        plyMax: 3,
+        compressedHeightMm: 5,
+        throughput: "Up to 60 m/min head speed; 1 marker at a time",
+        operators: "1 operator, low skill",
+        power: "3-8 kW plus vacuum",
+        footprint: "1.6 x 3.2 m conveyor table",
+        fabrics: ["woven-light", "woven-heavy", "knit-stretch", "leather", "technical"],
+        scales: ["sample", "boutique", "sme"],
+        strengths: [
+          "Perfect for made-to-measure, digital print, sampling",
+          "Camera/projection registration for printed panels",
+          "Interchangeable tools: drag knife, rotary, punch, pen, crease"
+        ],
+        limits: ["One or two plies only", "Not economical for bulk repeat orders"],
+        summary: "A vacuum conveyor table with a tool head that cuts one ply at a time with near-perfect accuracy."
+      },
+      {
+        id: "auto-multi-ply",
+        name: "Automatic Multi-Ply CNC Cutter",
+        category: "Automatic multi-ply CNC",
+        makers: ["Gerber (Lectra) Paragon", "Lectra Vector", "Bullmer Premiumcut", "Morgan Tecnica M-Cut", "iECHO", "Takatori", "Yin", "Richpeace"],
+        priceMin: 80000,
+        priceMax: 400000,
+        plyMax: 250,
+        compressedHeightMm: 90,
+        throughput: "40-120 m of marker per hour depending on height",
+        operators: "1 operator + 1-2 spreaders",
+        power: "10-25 kW incl. vacuum pump",
+        footprint: "Cutting zone 1.8-2.4 m wide, 8-14 m total line",
+        fabrics: ["woven-light", "woven-heavy", "denim", "knit-stretch", "technical"],
+        scales: ["industrial", "mega"],
+        strengths: [
+          "Highest bulk output with 1-2 mm accuracy",
+          "Vacuum compression with bristle bed and auto blade sharpening",
+          "Direct CAD marker link, labelling and bundle traceability"
+        ],
+        limits: ["Large capital outlay", "Needs conditioned room, three-phase power and service contract"],
+        summary: "The reference machine for bulk apparel. Vacuum-compressed lays up to 90 mm are cut automatically from the CAD marker."
+      },
+      {
+        id: "laser",
+        name: "CO2 Laser Cutting System",
+        category: "Laser",
+        makers: ["Golden Laser", "Bodor", "Trotec", "Han's Laser", "Gerber (engraving)"],
+        priceMin: 12000,
+        priceMax: 90000,
+        plyMax: 2,
+        throughput: "Very fast on synthetics, contour speed 100-500 mm/s",
+        operators: "1 operator",
+        power: "4-12 kW incl. chiller and extraction",
+        footprint: "1.6 x 3 m plus fume extraction",
+        fabrics: ["woven-light", "knit-stretch", "technical"],
+        scales: ["sample", "boutique", "sme", "industrial"],
+        strengths: [
+          "Sealed edges on polyester and nylon, no fraying",
+          "Zero blade cost, engraving and perforation in one pass",
+          "Ideal for sportswear, sublimated panels, appliqué"
+        ],
+        limits: ["Scorch marks and yellowing on cotton and light naturals", "Cannot cut PVC safely, needs strong extraction", "Single ply only"],
+        summary: "A focused CO2 beam vaporises the fabric, sealing synthetic edges. The standard for sublimated sportswear cutting."
+      },
+      {
+        id: "ultrasonic",
+        name: "Ultrasonic Cutting & Sealing Machine",
+        category: "Ultrasonic",
+        makers: ["Sonobond", "Dukane", "Sonotronic", "Cheersonic"],
+        priceMin: 8000,
+        priceMax: 60000,
+        plyMax: 4,
+        throughput: "Continuous slitting up to 30 m/min",
+        operators: "1 operator",
+        power: "1-4 kW",
+        footprint: "Bench or inline unit",
+        fabrics: ["knit-stretch", "technical", "woven-light"],
+        scales: ["sme", "industrial", "mega"],
+        strengths: [
+          "Cuts and seals synthetic edges in one action",
+          "Perfect for elastic tape, ribbon, lingerie, medical PPE"
+        ],
+        limits: ["Only works on thermoplastic fibres", "Narrow-width and trim focused"],
+        summary: "A vibrating blade at 20-40 kHz melts and cuts synthetic material at once — the go-to for trims and seamless edges."
+      },
+      {
+        id: "waterjet",
+        name: "Abrasive-Free Waterjet Cutter",
+        category: "Waterjet",
+        makers: ["Flow", "Omax", "Jetcutter"],
+        priceMin: 90000,
+        priceMax: 300000,
+        plyMax: 40,
+        throughput: "Moderate; strong on thick technical stacks",
+        operators: "1-2 operators",
+        power: "20-45 kW",
+        footprint: "Large, needs water treatment",
+        fabrics: ["technical", "composite", "leather"],
+        scales: ["industrial", "mega"],
+        strengths: [
+          "No heat-affected zone",
+          "Cuts aramid, carbon, felt, thick composites"
+        ],
+        limits: ["Wet process unsuitable for most apparel", "High running cost and utilities"],
+        summary: "A 4000 bar water stream cuts without heat. Used for airbags, technical textiles and composite preforms rather than garments."
+      }
+    ];
+
+    const FABRIC_LABELS = {
+      "woven-light": "Light wovens — cotton shirting, viscose, silk",
+      "woven-heavy": "Heavy wovens — canvas, suiting, upholstery",
+      "knit-stretch": "Knits & stretch — jersey, rib, elastane blends",
+      "denim": "Denim & twill",
+      "leather": "Leather, suede & synthetic leather",
+      "technical": "Technical & performance synthetics",
+      "composite": "Composites, aramid, industrial felt"
+    };
+
+    const SCALE_LABELS = {
+      "sample": "Sampling / studio — under 200 pieces per month",
+      "boutique": "Boutique label — 200-2,000 pieces per month",
+      "sme": "Growing factory — 2,000-20,000 pieces per month",
+      "industrial": "Industrial — 20,000-150,000 pieces per month",
+      "mega": "Mega-factory — 150,000+ pieces per month"
+    };
+
+    function scaleName(scale) {
+      return SCALE_LABELS[scale]?.split("—")[0]?.trim() || scale;
+    }
+
+    function fabricName(fabric) {
+      return FABRIC_LABELS[fabric]?.split("—")[0]?.trim() || fabric;
+    }
+
+    function formatUsd(val) {
+      return val >= 1000 ? `$${Math.round(val / 1000)}k` : `$${val}`;
+    }
+
+    function recommend(input) {
+      return MACHINES.map((machine) => {
+        const reasons = [];
+        const cautions = [];
+        let score = 40;
+
+        if (input.budget >= machine.priceMax) {
+          score += 22;
+          reasons.push("Comfortably inside your budget, leaving room for tables and spreaders");
+        } else if (input.budget >= machine.priceMin) {
+          score += 16;
+          reasons.push("Available within your budget in entry to mid configuration");
+        } else if (input.budget >= machine.priceMin * 0.7) {
+          score -= 6;
+          cautions.push("Slightly above budget — consider a used or refurbished unit");
+        } else {
+          score -= 34;
+          cautions.push("Well above the budget you entered");
+        }
+
+        if (machine.scales.includes(input.scale)) {
+          score += 20;
+          reasons.push(`Commonly deployed at ${scaleName(input.scale).toLowerCase()} scale`);
+        } else {
+          score -= 14;
+          cautions.push("Not a typical fit for your production volume");
+        }
+
+        const matched = input.fabrics.filter((f) => machine.fabrics.includes(f));
+        if (input.fabrics.length) {
+          const ratio = matched.length / input.fabrics.length;
+          score += Math.round(ratio * 22);
+          if (ratio === 1) reasons.push("Rated for every fabric group you selected");
+          else if (ratio > 0) reasons.push(`Suitable for ${matched.length} of your ${input.fabrics.length} fabric groups`);
+          else cautions.push("Not recommended for the fabrics you selected");
+
+          if (machine.category === "Laser" && (input.fabrics.includes("woven-light") || input.fabrics.includes("denim"))) {
+            cautions.push("Laser can scorch cotton and natural fibres — test before committing");
+          }
+        }
+
+        if (machine.plyMax >= input.plyTarget) {
+          score += 16;
+          reasons.push(`Handles your target of ${input.plyTarget} plies (rated to ${machine.plyMax})`);
+        } else {
+          score -= 20 + Math.min(20, input.plyTarget - machine.plyMax);
+          cautions.push(`Rated to only ${machine.plyMax} plies against your target of ${input.plyTarget}`);
+        }
+
+        const auto = {
+          manual: ["Straight knife", "Round knife", "Band knife", "End cutter / notcher"],
+          semi: ["Band knife", "Die cutting", "Single-ply CNC", "Ultrasonic", "Laser"],
+          full: ["Automatic multi-ply CNC", "Single-ply CNC", "Laser", "Waterjet", "Die cutting"]
+        };
+        if (auto[input.automation].includes(machine.category)) {
+          score += 14;
+          reasons.push("Matches the level of automation you want");
+        }
+
+        if (input.workforce < 8 && machine.category === "Automatic multi-ply CNC") {
+          score -= 10;
+          cautions.push("A small team rarely keeps a multi-ply line loaded — spreading becomes the bottleneck");
+        }
+        if (input.workforce > 40 && machine.category === "Straight knife") {
+          reasons.push("Cheap enough to run several stations across a large cutting team");
+          score += 4;
+        }
+
+        const priorityBoost = {
+          cost: ["Straight knife", "Round knife", "End cutter / notcher"],
+          accuracy: ["Single-ply CNC", "Automatic multi-ply CNC", "Band knife", "Laser"],
+          speed: ["Automatic multi-ply CNC", "Die cutting", "Laser", "Ultrasonic"],
+          flexibility: ["Single-ply CNC", "Straight knife", "Laser"]
+        };
+        if (priorityBoost[input.priority].includes(machine.category)) {
+          score += 12;
+          reasons.push(`Strong on your top priority: ${input.priority}`);
+        }
+
+        return {
+          machine,
+          score: Math.max(0, Math.min(100, score)),
+          reasons,
+          cautions: cautions.concat(machine.limits.slice(0, 1))
+        };
+      }).sort((a, b) => b.score - a.score);
+    }
+
+    function App() {
+      const [activeTab, setActiveTab] = useState("overview");
+      const [selectedCat, setSelectedCat] = useState("All");
+      const [searchQuery, setSearchQuery] = useState("");
+      const [expandedId, setExpandedId] = useState(null);
+
+      // Recommender state
+      const [budget, setBudget] = useState(45000);
+      const [scale, setScale] = useState("sme");
+      const [fabrics, setFabrics] = useState(["woven-light", "knit-stretch"]);
+      const [plyTarget, setPlyTarget] = useState(30);
+      const [workforce, setWorkforce] = useState(12);
+      const [automation, setAutomation] = useState("semi");
+      const [priority, setPriority] = useState("accuracy");
+
+      const toggleFabric = (f) => {
+        if (fabrics.includes(f)) {
+          if (fabrics.length > 1) setFabrics(fabrics.filter((x) => x !== f));
+        } else {
+          setFabrics([...fabrics, f]);
+        }
+      };
+
+      const applyPreset = (key) => {
+        if (key === "boutique") {
+          setBudget(8000); setScale("boutique"); setFabrics(["woven-light", "knit-stretch"]); setPlyTarget(12); setWorkforce(4); setAutomation("manual"); setPriority("flexibility");
+        } else if (key === "denim") {
+          setBudget(220000); setScale("industrial"); setFabrics(["denim", "woven-heavy"]); setPlyTarget(120); setWorkforce(35); setAutomation("full"); setPriority("speed");
+        } else if (key === "sportswear") {
+          setBudget(45000); setScale("sme"); setFabrics(["knit-stretch", "technical"]); setPlyTarget(2); setWorkforce(8); setAutomation("semi"); setPriority("accuracy");
+        } else if (key === "technical") {
+          setBudget(180000); setScale("industrial"); setFabrics(["technical", "composite"]); setPlyTarget(20); setWorkforce(15); setAutomation("full"); setPriority("accuracy");
+        }
+      };
+
+      const recommendations = useMemo(() => recommend({
+        budget, scale, fabrics, plyTarget, workforce, automation, priority
+      }), [budget, scale, fabrics, plyTarget, workforce, automation, priority]);
+
+      const filteredMachines = MACHINES.filter((m) => {
+        const matchCat = selectedCat === "All" || m.category === selectedCat;
+        const matchQuery = m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          m.makers.some((x) => x.toLowerCase().includes(searchQuery.toLowerCase())) ||
+          m.summary.toLowerCase().includes(searchQuery.toLowerCase());
+        return matchCat && matchQuery;
+      });
+
+      const categories = ["All", ...Array.from(new Set(MACHINES.map((m) => m.category)))];
+
+      return (
+        <div className="min-h-screen flex flex-col bg-white text-neutral-900">
+          {/* HEADER */}
+          <header className="sticky top-0 z-50 border-b border-neutral-200 bg-white/90 backdrop-blur-md">
+            <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-5 text-sm">
+              <button onClick={() => setActiveTab("overview")} className="flex items-center gap-2 font-bold text-base tracking-tight text-neutral-900">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-neutral-900 text-white font-mono text-xs">✂</span>
+                <span>Cutwell</span>
+                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-medium text-neutral-500 border border-neutral-200">Apparel & Technical</span>
+              </button>
+              <div className="flex items-center gap-1 sm:gap-2">
+                {["overview", "machines", "guide", "enquiry"].map((tab) => (
+                  <button
+                    key={tab}
+                    onClick={() => setActiveTab(tab)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                      activeTab === tab
+                        ? tab === "enquiry" ? "bg-blue-600 text-white" : "bg-neutral-100 text-neutral-900"
+                        : tab === "enquiry" ? "bg-blue-50 text-blue-600 hover:bg-blue-100" : "text-neutral-500 hover:text-neutral-900"
+                    }`}
+                  >
+                    {tab === "overview" && "Overview"}
+                    {tab === "machines" && "Machines"}
+                    {tab === "guide" && "Knowledge"}
+                    {tab === "enquiry" && "Find yours →"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </header>
+
+          {/* MAIN CONTENT */}
+          <main className="flex-1">
+            {activeTab === "overview" && (
+              <div>
+                {/* HERO */}
+                <section className="onyx-panel px-5 py-20 text-center border-b border-neutral-800">
+                  <div className="mx-auto max-w-4xl space-y-6">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-neutral-700 bg-neutral-900 px-3.5 py-1 text-xs font-medium text-neutral-300">
+                      <span className="h-2 w-2 rounded-full bg-blue-400 animate-pulse"></span>
+                      Cutting Room Engineering Reference 2026
+                    </div>
+                    <h1 className="headline-xl text-white font-bold">Precision, by the ply.</h1>
+                    <p className="lede max-w-2xl mx-auto text-neutral-300">
+                      An independent engineering directory, comparative benchmark, and decision engine for apparel and technical textile cutting machinery.
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-3 pt-3">
+                      <button onClick={() => setActiveTab("enquiry")} className="rounded-full bg-white px-7 py-3 text-sm font-bold text-neutral-950 shadow-lg hover:bg-neutral-100">
+                        Find Your Machine →
+                      </button>
+                      <button onClick={() => setActiveTab("machines")} className="rounded-full border border-neutral-700 bg-neutral-900/80 px-6 py-3 text-sm font-medium text-neutral-200 hover:bg-neutral-800">
+                        Explore All 10 Classes
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-10 border-t border-neutral-800/80 mt-8">
+                      <div className="p-3 bg-neutral-900/50 rounded-xl border border-neutral-800"><div className="text-2xl font-bold text-white">10</div><div className="text-xs text-neutral-400">Machine Classes</div></div>
+                      <div className="p-3 bg-neutral-900/50 rounded-xl border border-neutral-800"><div className="text-2xl font-bold text-white">30+</div><div className="text-xs text-neutral-400">Global Makers</div></div>
+                      <div className="p-3 bg-neutral-900/50 rounded-xl border border-neutral-800"><div className="text-2xl font-bold text-white">1–250</div><div className="text-xs text-neutral-400">Plies Supported</div></div>
+                      <div className="p-3 bg-neutral-900/50 rounded-xl border border-neutral-800"><div className="text-2xl font-bold text-white">$150–$400k</div><div className="text-xs text-neutral-400">Indicative Cost</div></div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* WORKFLOW */}
+                <section className="bg-neutral-50 px-5 py-16 border-b border-neutral-200">
+                  <div className="mx-auto max-w-5xl space-y-10">
+                    <div className="text-center space-y-2 max-w-xl mx-auto">
+                      <span className="eyebrow uppercase">Workflow Architecture</span>
+                      <h2 className="headline-lg font-bold">Spread / Mark / Cut / Bundle</h2>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                      {[
+                        { num: "01", title: "Spread", desc: "Tensionless Laying of up to 250 plies with optical edge alignment.", badge: "0-250 plies" },
+                        { num: "02", title: "Mark", desc: "Algorithmic CAD Nesting & digital projection achieving 88%+ yield.", badge: "88%+ yield" },
+                        { num: "03", title: "Cut", desc: "Reciprocating knives, vacuum CNC, laser beams & ultrasonic heads.", badge: "±0.5 mm tol" },
+                        { num: "04", title: "Bundle", desc: "Ticketing, ply shade matching, and sewing line distribution.", badge: "100% trace" }
+                      ].map((s) => (
+                        <div key={s.num} className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-sm space-y-3">
+                          <div className="flex justify-between items-center"><span className="font-mono text-lg font-bold text-blue-600">{s.num}</span><span className="text-[11px] bg-neutral-100 border border-neutral-200 px-2 py-0.5 rounded-full text-neutral-600 font-medium">{s.badge}</span></div>
+                          <h3 className="font-bold text-base">{s.title}</h3>
+                          <p className="text-xs text-neutral-500 leading-relaxed">{s.desc}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+
+                {/* FEATURED GRID */}
+                <section className="px-5 py-16">
+                  <div className="mx-auto max-w-5xl space-y-8">
+                    <div className="flex justify-between items-end">
+                      <div>
+                        <span className="eyebrow uppercase">Catalogue Preview</span>
+                        <h2 className="headline-lg font-bold">Featured Machinery</h2>
+                      </div>
+                      <button onClick={() => setActiveTab("machines")} className="text-sm font-semibold text-blue-600 hover:underline">
+                        View all 10 →
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                      {MACHINES.slice(0, 6).map((m) => (
+                        <div key={m.id} className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-sm flex flex-col justify-between hover:border-blue-300 transition-colors">
+                          <div className="space-y-3">
+                            <div className="flex justify-between items-center text-xs">
+                              <span className="bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full font-semibold">{m.category}</span>
+                              <span className="font-mono font-bold text-neutral-700">{formatUsd(m.priceMin)} – {formatUsd(m.priceMax)}</span>
+                            </div>
+                            <h3 className="font-bold text-base">{m.name}</h3>
+                            <p className="text-xs text-neutral-500 line-clamp-2">{m.summary}</p>
+                          </div>
+                          <div className="pt-4 mt-3 border-t border-neutral-100 flex justify-between items-center text-xs">
+                            <span className="text-neutral-400">Max {m.plyMax} plies</span>
+                            <button onClick={() => { setSelectedCat(m.category); setActiveTab("machines"); }} className="font-semibold text-neutral-900 hover:text-blue-600">Specs →</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {activeTab === "machines" && (
+              <div className="px-5 py-12 max-w-5xl mx-auto space-y-8">
+                <div className="space-y-3">
+                  <span className="eyebrow uppercase">Directory</span>
+                  <h1 className="headline-lg font-bold">Cutting Equipment Catalogue</h1>
+                  <p className="text-neutral-500 text-sm">Full engineering breakdown of 10 cutting categories, power requirements, throughput, and manufacturers.</p>
+                  
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    {categories.map((c) => (
+                      <button
+                        key={c}
+                        onClick={() => setSelectedCat(c)}
+                        className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
+                          selectedCat === c ? "bg-neutral-900 text-white" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+                        }`}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  {filteredMachines.map((m) => {
+                    const isExp = expandedId === m.id;
+                    return (
+                      <div key={m.id} className="bg-white rounded-2xl border border-neutral-200 overflow-hidden shadow-sm">
+                        <div onClick={() => setExpandedId(isExp ? null : m.id)} className="p-5 cursor-pointer flex justify-between items-start gap-4 hover:bg-neutral-50 select-none">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 text-xs">
+                              <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-semibold">{m.category}</span>
+                              <span className="font-mono font-bold">{formatUsd(m.priceMin)} – {formatUsd(m.priceMax)}</span>
+                              <span className="text-neutral-400">• Up to {m.plyMax} plies</span>
+                            </div>
+                            <h3 className="font-bold text-base">{m.name}</h3>
+                            <p className="text-xs text-neutral-500">{m.summary}</p>
+                          </div>
+                          <span className="text-xs font-semibold text-blue-600">{isExp ? "▲ Less" : "▼ Specs"}</span>
+                        </div>
+
+                        {isExp && (
+                          <div className="border-t border-neutral-200 bg-neutral-50 p-5 space-y-4 text-xs">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                              <div className="bg-white p-3 rounded-xl border border-neutral-200"><div className="text-neutral-400 font-medium">Throughput</div><div className="font-bold mt-0.5">{m.throughput}</div></div>
+                              <div className="bg-white p-3 rounded-xl border border-neutral-200"><div className="text-neutral-400 font-medium">Operators</div><div className="font-bold mt-0.5">{m.operators}</div></div>
+                              <div className="bg-white p-3 rounded-xl border border-neutral-200"><div className="text-neutral-400 font-medium">Power</div><div className="font-bold mt-0.5">{m.power}</div></div>
+                              <div className="bg-white p-3 rounded-xl border border-neutral-200"><div className="text-neutral-400 font-medium">Footprint</div><div className="font-bold mt-0.5">{m.footprint}</div></div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                                <div className="font-bold text-emerald-800 mb-1">Key Strengths:</div>
+                                <ul className="space-y-1 text-emerald-950">
+                                  {m.strengths.map((s, i) => <li key={i}>• {s}</li>)}
+                                </ul>
+                              </div>
+                              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                                <div className="font-bold text-amber-800 mb-1">Limits & Cautions:</div>
+                                <ul className="space-y-1 text-amber-950">
+                                  {m.limits.map((l, i) => <li key={i}>• {l}</li>)}
+                                </ul>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap gap-4 pt-1">
+                              <div><span className="font-bold">Makers: </span><span className="text-neutral-600">{m.makers.join(", ")}</span></div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "guide" && (
+              <div className="px-5 py-12 max-w-4xl mx-auto space-y-10">
+                <div className="space-y-2">
+                  <span className="eyebrow uppercase">Reference Handbook</span>
+                  <h1 className="headline-lg font-bold">Cutting Room Engineering Guide</h1>
+                  <p className="text-neutral-500 text-sm">Nine engineering topics covering vacuum compaction physics, blade sharpening geometries, tolerance management, and ROI formulas.</p>
+                </div>
+
+                <div className="space-y-8">
+                  {[
+                    { num: "01", title: "Lay Height & Compression Physics", desc: "Multi-ply textile stacks contain up to 70% trapped air. Turbine vacuum pumps pulling 250-400 mbar compress tall lays down by 40–60% to eliminate blade deflection and bottom-ply enlargement." },
+                    { num: "02", title: "Marker Efficiency & Fabric Utilization", desc: "Fabric represents 50–70% of garment cost. CAD nesting algorithms test thousands of geometric configurations to achieve 88%+ yield, saving tens of thousands in annual material loss." },
+                    { num: "03", title: "Blade Selection & Edge Profiles", desc: "Straight-edge blades for general wovens, wavy-edge blades to prevent thermoplastic synthetic heat fusion, and serrated edges for aramid/composite technical textiles." },
+                    { num: "04", title: "Precision Tolerances & Deflection", desc: "Reciprocating knives experience lateral push during tight curves. Real-time C-axis knife steering compensation ensures piece-to-piece accuracy within ±0.8 mm." },
+                    { num: "05", title: "Fabric Behaviour & Stretch Recovery", desc: "Spandex knits require tensionless carousel laying with optical loop sensors; lasers seal synthetic polyester edges; leather requires camera nesting for hide defects." },
+                    { num: "06", title: "Safety Systems & Ergonomics", desc: "Stainless steel chainmail gloves on manual knives, optical interlocks on Class 1 laser chambers, and sound attenuation booths for high-volume vacuum turbines." },
+                    { num: "07", title: "Preventative Maintenance & Lifespans", desc: "Bristle block rotation schedules, automatic stone dressing, and lint blow-out protocols to protect high-speed reciprocating bearings." },
+                    { num: "08", title: "Cost per Garment ROI Analysis", desc: "Equation: Cost per piece = (Depreciation + Power + Consumables + Labor) / Volume - Fabric Savings. Upgrading to CNC typically achieves capital payback in 11–18 months." },
+                    { num: "09", title: "Buying & Facility Readiness Checklist", desc: "3-Phase 380V-480V 32A power, dry oil-free compressed air at 6-8 bar, foundation flatness under 2mm over 10m, and DXF-AAMA/ISO G-code CAD compatibility." }
+                  ].map((g) => (
+                    <article key={g.num} className="bg-white p-6 rounded-2xl border border-neutral-200 shadow-sm space-y-3">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-blue-600">CHAPTER {g.num}</span>
+                      </div>
+                      <h2 className="text-xl font-bold">{g.title}</h2>
+                      <p className="text-sm text-neutral-600 leading-relaxed">{g.desc}</p>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "enquiry" && (
+              <div className="px-5 py-12 max-w-5xl mx-auto space-y-8">
+                <div className="space-y-2">
+                  <span className="eyebrow uppercase">Decision Engine</span>
+                  <h1 className="headline-lg font-bold">Machine Recommender</h1>
+                  <p className="text-neutral-500 text-sm">Tune your parameters below to generate real-time ranked equipment matches with pros and cautions.</p>
+                  
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    <span className="text-xs text-neutral-400 font-medium py-1">Quick Presets:</span>
+                    <button onClick={() => applyPreset("boutique")} className="bg-neutral-100 px-3 py-1 rounded-full text-xs font-medium hover:bg-neutral-200">Boutique Studio</button>
+                    <button onClick={() => applyPreset("denim")} className="bg-neutral-100 px-3 py-1 rounded-full text-xs font-medium hover:bg-neutral-200">Denim High-Ply (50k)</button>
+                    <button onClick={() => applyPreset("sportswear")} className="bg-neutral-100 px-3 py-1 rounded-full text-xs font-medium hover:bg-neutral-200">Sportswear Sublimated</button>
+                    <button onClick={() => applyPreset("technical")} className="bg-neutral-100 px-3 py-1 rounded-full text-xs font-medium hover:bg-neutral-200">Technical & Composites</button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                  {/* FORM */}
+                  <div className="lg:col-span-5 bg-white p-6 rounded-3xl border border-neutral-200 shadow-sm space-y-5">
+                    <h2 className="font-bold text-base border-b border-neutral-100 pb-3">Floor Parameters</h2>
+
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs font-semibold">
+                        <span>Budget:</span>
+                        <span className="font-mono text-blue-600">{formatUsd(budget)}</span>
+                      </div>
+                      <input type="range" min="1000" max="400000" step="1000" value={budget} onChange={(e) => setBudget(Number(e.target.value))} className="w-full accent-blue-600 cursor-pointer" />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold block">Production Scale:</label>
+                      <div className="grid grid-cols-1 gap-1">
+                        {["sample", "boutique", "sme", "industrial", "mega"].map((s) => (
+                          <button
+                            key={s}
+                            onClick={() => setScale(s)}
+                            className={`p-2 rounded-xl text-left text-xs font-medium flex justify-between transition-all ${
+                              scale === s ? "bg-neutral-900 text-white" : "bg-neutral-50 text-neutral-600 border border-neutral-200"
+                            }`}
+                          >
+                            <span>{scaleName(s)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold block">Fabrics (Multi-select):</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {Object.keys(FABRIC_LABELS).map((fg) => {
+                          const isSel = fabrics.includes(fg);
+                          return (
+                            <button
+                              key={fg}
+                              onClick={() => toggleFabric(fg)}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
+                                isSel ? "bg-blue-600 text-white" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+                              }`}
+                            >
+                              {fabricName(fg)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs font-semibold">
+                        <span>Target Plies:</span>
+                        <span className="font-mono text-blue-600">{plyTarget} plies</span>
+                      </div>
+                      <input type="range" min="1" max="250" value={plyTarget} onChange={(e) => setPlyTarget(Number(e.target.value))} className="w-full accent-blue-600 cursor-pointer" />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 pt-2">
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold">Automation:</label>
+                        <select value={automation} onChange={(e) => setAutomation(e.target.value)} className="w-full text-xs p-2 rounded-lg border border-neutral-200 bg-neutral-50">
+                          <option value="manual">Manual</option>
+                          <option value="semi">Semi-Auto</option>
+                          <option value="full">Full CNC Auto</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold">Priority:</label>
+                        <select value={priority} onChange={(e) => setPriority(e.target.value)} className="w-full text-xs p-2 rounded-lg border border-neutral-200 bg-neutral-50">
+                          <option value="cost">Low Cost</option>
+                          <option value="accuracy">Accuracy</option>
+                          <option value="speed">Speed</option>
+                          <option value="flexibility">Flexibility</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* SHORTLIST */}
+                  <div className="lg:col-span-7 space-y-4">
+                    <h2 className="font-bold text-base">Scored Matches ({recommendations.length})</h2>
+                    <div className="space-y-4">
+                      {recommendations.slice(0, 4).map((rec, idx) => (
+                        <div key={rec.machine.id} className={`bg-white p-5 rounded-2xl border shadow-sm space-y-3 ${idx === 0 ? "border-blue-500 ring-2 ring-blue-100" : "border-neutral-200"}`}>
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <div className="text-xs text-neutral-400 font-mono font-bold">#{idx + 1} {rec.machine.category}</div>
+                              <h3 className="font-bold text-base mt-0.5">{rec.machine.name}</h3>
+                            </div>
+                            <div className="text-right">
+                              <span className={`inline-block text-xs font-bold font-mono px-2.5 py-0.5 rounded-full text-white ${rec.score >= 80 ? "bg-emerald-600" : rec.score >= 60 ? "bg-blue-600" : "bg-amber-600"}`}>
+                                {rec.score}% Match
+                              </span>
+                              <div className="text-xs font-mono font-bold text-neutral-700 mt-1">{formatUsd(rec.machine.priceMin)} – {formatUsd(rec.machine.priceMax)}</div>
+                            </div>
+                          </div>
+
+                          <p className="text-xs text-neutral-500">{rec.machine.summary}</p>
+
+                          {rec.reasons.length > 0 && (
+                            <div className="text-xs space-y-1">
+                              <span className="font-bold text-emerald-700">Why it matches:</span>
+                              <ul className="text-neutral-600 space-y-0.5">
+                                {rec.reasons.map((r, i) => <li key={i}>✓ {r}</li>)}
+                              </ul>
+                            </div>
+                          )}
+
+                          {rec.cautions.length > 0 && (
+                            <div className="text-xs space-y-1">
+                              <span className="font-bold text-amber-700">Cautions:</span>
+                              <ul className="text-neutral-600 space-y-0.5">
+                                {rec.cautions.map((c, i) => <li key={i}>⚠ {c}</li>)}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </main>
+
+          {/* FOOTER */}
+          <footer className="border-t border-neutral-200 bg-neutral-50 px-5 py-8 text-xs text-neutral-500 mt-16">
+            <div className="max-w-5xl mx-auto flex flex-col sm:flex-row justify-between gap-4">
+              <p>© 2026 Cutwell Machinery Reference. Open engineering specifications.</p>
+              <div className="flex gap-4">
+                <button onClick={() => setActiveTab("overview")} className="hover:underline">Overview</button>
+                <button onClick={() => setActiveTab("machines")} className="hover:underline">Machines</button>
+                <button onClick={() => setActiveTab("guide")} className="hover:underline">Knowledge</button>
+                <button onClick={() => setActiveTab("enquiry")} className="hover:underline">Recommender</button>
+              </div>
+            </div>
+          </footer>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
